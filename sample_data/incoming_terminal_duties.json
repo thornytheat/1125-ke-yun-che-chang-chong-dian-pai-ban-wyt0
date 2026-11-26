@@ -283,5 +283,50 @@
     "route_km": 78,
     "ambient_c": 12,
     "lift_required": false
+  },
+  {
+    "duty": "北-326",
+    "coach": "ZL-436",
+    "depot": "北坪",
+    "received": 891,
+    "departure": 1096,
+    "observed": 889,
+    "revision": 1,
+    "odometer_km": 35176,
+    "state_pct": 24,
+    "battery_kwh": 264,
+    "route_km": 48,
+    "ambient_c": null,
+    "lift_required": false
+  },
+  {
+    "duty": "北-327",
+    "coach": "ZL-437",
+    "depot": "北坪",
+    "received": 893,
+    "departure": 1042,
+    "observed": 891,
+    "revision": 1,
+    "odometer_km": 35493,
+    "state_pct": 31,
+    "battery_kwh": 246,
+    "route_km": 63,
+    "ambient_c": null,
+    "lift_required": true
+  },
+  {
+    "duty": "北-327",
+    "coach": "ZL-437",
+    "depot": "北坪",
+    "received": 922,
+    "departure": 1042,
+    "observed": 891,
+    "revision": 2,
+    "odometer_km": 35493,
+    "state_pct": 28,
+    "battery_kwh": 246,
+    "route_km": 63,
+    "ambient_c": 6,
+    "lift_required": true
   }
 ]

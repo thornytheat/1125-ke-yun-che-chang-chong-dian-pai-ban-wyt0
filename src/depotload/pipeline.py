@@ -17,6 +17,9 @@ from .depot_allocation.service import plan_shift
 from .terminal_arrivals.service import post_arrivals, register_evidence
 from .traction_history.service import prepare_history, history_evidence
 from .range_regression.service import recalibrate, estimate_vehicle, calibration_summary
+from .range_regression.cold_fallback import (
+    ColdFallback, build_cold_fallback, estimate_missing_ambient, fallback_evidence,
+)
 from .plug_windows.service import load_infrastructure, pickup_slots
 from .depot_allocation.contracts import ChargeRequest
 from .depot_allocation.service import allocate, compile_feeders, slot_evidence
@@ -43,6 +46,7 @@ def run(capacity: int | None = None) -> dict:
     comparison = energy_weather_overview(history.earlier)
     cold_snap = [track_energy(row, -6) for row in history.held_out[:4]]
     model = recalibrate(history)
+    cold_fallback = build_cold_fallback(history)
     residuals = [asdict(row) for row in summarize_calibration(model, history.held_out)]
     stress = climate_stress(model, 59, 117, 8, 84, [-8, -4, 0, 4, 8])
     quality = calibration_summary(model, history)
@@ -59,18 +63,38 @@ def run(capacity: int | None = None) -> dict:
         # Schedule duty sheet separates these estimates from telemetry captured after dispatch.
         drive_minutes = 16 + fleet.route_km * 1.17
         elevation = 40 + fleet.route_km * 1.31
-        prediction = estimate_vehicle(model, fleet.route_km, elevation, fleet.ambient_c, drive_minutes)
-        objective = prediction.with_reserve(grid["reserve_kwh"])
-        needed = max(0.0, objective - fleet.energy_remaining)
         slots = pickup_slots(fleet, plugs, feeds, grid["at"], grid["reserve_minutes"])
         key = fleet.duty
         battery_windows[key] = slots
-        notes = prediction.flags + holdovers.get(key, ())
-        requests.append(ChargeRequest(key, fleet.coach, fleet.departure, needed,
-                                       fleet.lift_required, bool(notes), tuple(slots)))
-        evidence = {"duty": key, "coach": fleet.coach, "departure": fleet.departure,
-                    "soc": fleet.state_pct, "route_kwh": round(prediction.route_kwh, 2),
-                    "needed": round(needed, 2), "reasons": "；".join(notes)}
+        if fleet.ambient_c is None:
+            prediction, ambient_notes = estimate_missing_ambient(
+                cold_fallback, fleet.route_km, elevation)
+            missing_ambient = True
+        else:
+            prediction = estimate_vehicle(model, fleet.route_km, elevation,
+                                          fleet.ambient_c, drive_minutes)
+            ambient_notes = ()
+            missing_ambient = False
+        if prediction is None:
+            # 校准未达标或样本不足：转人工点验，不构造充电量、不占用枪位。
+            notes = tuple(ambient_notes) + holdovers.get(key, ())
+            requests.append(ChargeRequest(key, fleet.coach, fleet.departure, 0.0,
+                                          fleet.lift_required, True, tuple(slots)))
+            evidence = {"duty": key, "coach": fleet.coach, "departure": fleet.departure,
+                        "soc": fleet.state_pct, "route_kwh": None, "needed": 0.0,
+                        "ambient_missing": True, "reasons": "；".join(notes)}
+        else:
+            objective = prediction.with_reserve(grid["reserve_kwh"])
+            needed = max(0.0, objective - fleet.energy_remaining)
+            notes = tuple(ambient_notes) + tuple(prediction.flags) + holdovers.get(key, ())
+            # 缺报通道达标时按估算正常排枪；仅模型标志或连班问题才转人工。
+            manual = bool(prediction.flags) or bool(holdovers.get(key, ()))
+            requests.append(ChargeRequest(key, fleet.coach, fleet.departure, needed,
+                                          fleet.lift_required, manual, tuple(slots)))
+            evidence = {"duty": key, "coach": fleet.coach, "departure": fleet.departure,
+                        "soc": fleet.state_pct, "route_kwh": round(prediction.route_kwh, 2),
+                        "needed": round(needed, 2),
+                        "ambient_missing": missing_ambient, "reasons": "；".join(notes)}
         by_duty[key] = evidence
         estimates.append(evidence)
         departures[key] = fleet.departure
@@ -94,7 +118,11 @@ def run(capacity: int | None = None) -> dict:
     margins = overdue_chargers(plan, reserve_clock, grid["at"])
     telemetry = compare_receipts(plan, metered(read("verified_pile_receipts.json")))
     source_model = json.dumps([grid, history.scale.mean, history.scale.spread, model.slope,
-                               model.calibration, model.ridge, model.z_limit, cap], sort_keys=True)
+                               model.calibration, model.ridge, model.z_limit, cap,
+                               cold_fallback.eligible,
+                               cold_fallback.model.slope if cold_fallback.model else None,
+                               cold_fallback.model.calibration if cold_fallback.model else None,
+                               cold_fallback.cover_share], sort_keys=True)
     snapshot = hashlib.sha256(source_model.encode("utf-8")).hexdigest()
     validation = certify(plan, departures, compile_feeders(feeds), grid["reserve_minutes"], snapshot)
     final_rows = []
@@ -125,7 +153,8 @@ def run(capacity: int | None = None) -> dict:
             {"title":"能耗校正","summary":f"训练 {len(history.earlier)} 段，留出 {len(history.held_out)} 段",
              "records": history_evidence(history)+comparison+cold_snap},
             {"title":"电量回归","summary":f"留出平均绝对偏差 {quality.mean_abs_kwh} kWh",
-             "records": estimates+residuals+stress+list(battery_report.values())},
+             "records":estimates+residuals+stress+[fallback_evidence(cold_fallback)]
+                      +list(battery_report.values())},
             {"title":"插枪窗口","summary":f"{len(plugs)} 个枪位，含报停及无障碍约束","records":line_choices+feeder_stats+outages},
             {"title":"峰段分派","summary":f"配额 {cap} 辆，排定 {len(plan.cells)} 个枪位时间格",
              "records":slot_evidence(plan)+peak_comparison+load_by_grid+stress_load},

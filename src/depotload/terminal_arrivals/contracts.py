@@ -26,8 +26,12 @@ class Arrival:
     state_pct: float
     battery_kwh: float
     route_km: float
-    ambient_c: float
+    ambient_c: float | None
     lift_required: bool
+
+    @property
+    def ambient_missing(self) -> bool:
+        return self.ambient_c is None
 
     @property
     def dwell(self) -> int:

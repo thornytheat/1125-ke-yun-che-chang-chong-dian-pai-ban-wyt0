@@ -1,5 +1,6 @@
 from math import ceil, fsum, isfinite
 from dataclasses import replace
+from collections.abc import Callable
 
 from ..traction_history.contracts import HistoricalMatrix
 from .contracts import Forecast, EnergyModel, ResidualScore
@@ -22,10 +23,12 @@ def solve(gram: list[list[float]], response: list[float]) -> tuple[float, ...]:
     return tuple(row[-1] for row in rows)
 
 
-def train(history: HistoricalMatrix, ridge: float = 2.0, z_limit: float = 4.5) -> EnergyModel:
+def train(history: HistoricalMatrix, ridge: float = 2.0, z_limit: float = 4.5,
+          feature_fn: Callable | None = None) -> EnergyModel:
     if not isfinite(ridge) or not isfinite(z_limit) or ridge <= 0 or z_limit <= 0:
         raise ValueError("正则和距离门限应为有限正数")
-    matrix = [history.scale.project(row.features) for row in history.earlier]
+    extract = feature_fn or (lambda row: row.features)
+    matrix = [history.scale.project(extract(row)) for row in history.earlier]
     y = [row.response for row in history.earlier]
     avg = fsum(y) / len(y)
     cols = tuple(zip(*matrix, strict=True))
@@ -33,7 +36,7 @@ def train(history: HistoricalMatrix, ridge: float = 2.0, z_limit: float = 4.5) -
              for j, g in enumerate(cols)] for i, f in enumerate(cols)]
     cross = [fsum(x*(actual - avg) for x, actual in zip(col, y, strict=True)) for col in cols]
     fitted = EnergyModel(solve(gram, cross), avg, history.scale, (), ridge, z_limit)
-    residuals = [abs(fitted.predict_center(row.features) - row.response) for row in history.held_out]
+    residuals = [abs(fitted.predict_center(extract(row)) - row.response) for row in history.held_out]
     return replace(fitted, calibration=tuple(sorted(residuals)))
 
 

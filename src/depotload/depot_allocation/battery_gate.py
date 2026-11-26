@@ -2,6 +2,9 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 from math import isfinite
 
+# 气温缺报时不假定常温：按冷天门槛做最保守的电池功率衰减，避免高估可补电量。
+MISSING_AMBIENT_DERATING_C = -10.0
+
 @dataclass(frozen=True, slots=True)
 class Segment:
     lower_pct: float
@@ -99,7 +102,9 @@ def fleet_energy_protection(valid, departure_windows, by_duty, controls):
         actual=supply_by_start(slots)
         target=by_duty[vehicle.duty]
         target_pct=vehicle.state_pct+target["needed"]*100/vehicle.battery_kwh
-        pack=ElectricalEnvelope(plateau,vehicle.ambient_c,vehicle.battery_kwh)
+        pack=ElectricalEnvelope(plateau,
+                                MISSING_AMBIENT_DERATING_C if vehicle.ambient_c is None else vehicle.ambient_c,
+                                vehicle.battery_kwh)
         available=sum(item[0] for item in actual.values())
         safely,steps=simulate_charge(pack,table,vehicle.state_pct,actual)
         ending=vehicle.state_pct+float(safely)*100/vehicle.battery_kwh

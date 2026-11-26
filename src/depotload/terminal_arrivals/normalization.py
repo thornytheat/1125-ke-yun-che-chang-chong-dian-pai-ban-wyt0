@@ -42,7 +42,12 @@ def decode(row: Mapping) -> Arrival | Reject:
     try:
         battery = numeric(row["battery_kwh"], 40, 650)
         route = numeric(row["route_km"], 0, 500)
-        ambient = numeric(row["ambient_c"], -40, 60)
+        # 气温缺报不剔除车次：最新修订照常排班，估值改走冷天留出校准的缺报通道。
+        ambient_raw = row.get("ambient_c")
+        if ambient_raw is None:
+            ambient = None
+        else:
+            ambient = numeric(ambient_raw, -40, 60)
         lift = row["lift_required"]
         if type(lift) is not bool:
             raise ValueError("无障碍车位字段应为布尔值")

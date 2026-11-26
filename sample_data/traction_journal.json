@@ -972,6 +972,42 @@
     "recovered_kwh": 10.421
   },
   {
+    "trip": "J590A",
+    "departed": 802,
+    "completed": 843,
+    "booked": 858,
+    "distance_km": 30,
+    "uphill_m": 96,
+    "outside_c": 4,
+    "aux_minutes": 51.3,
+    "gross_draw_kwh": 56.72,
+    "recovered_kwh": 5.18
+  },
+  {
+    "trip": "J590B",
+    "departed": 804,
+    "completed": 845,
+    "booked": 862,
+    "distance_km": 46,
+    "uphill_m": 152,
+    "outside_c": 2,
+    "aux_minutes": 70.66,
+    "gross_draw_kwh": 86.41,
+    "recovered_kwh": 8.63
+  },
+  {
+    "trip": "J590C",
+    "departed": 806,
+    "completed": 847,
+    "booked": 870,
+    "distance_km": 61,
+    "uphill_m": 208,
+    "outside_c": 3,
+    "aux_minutes": 88.81,
+    "gross_draw_kwh": 112.86,
+    "recovered_kwh": 12.04
+  },
+  {
     "trip": "J591",
     "departed": 810,
     "completed": 852,
